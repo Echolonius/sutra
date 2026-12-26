@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -138,6 +139,12 @@ func validateSchedule(s *api.Schedule) error {
 	}
 	if err := validateWorkflowIdentifiers("", s.Action.WorkflowType, s.Action.Queue, "", s.Action.ConcurrencyKey); err != nil {
 		return err
+	}
+	if s.Action.ExecutionTimeout.D() < 0 || s.Action.RunTimeout.D() < 0 {
+		return errf(CodeBadRequest, "action.execution_timeout and action.run_timeout must not be negative")
+	}
+	if s.Action.Priority < math.MinInt32 || s.Action.Priority > math.MaxInt32 {
+		return errf(CodeBadRequest, "action.priority must be between %d and %d", math.MinInt32, math.MaxInt32)
 	}
 	if len(s.Action.Input) > maxScheduleInputBytes {
 		return errf(CodeBadRequest, "action.input is larger than 64 KB; pass an ID and load the data in the workflow")
@@ -312,9 +319,21 @@ func (e *Engine) FireDueSchedules(ctx context.Context, limit int) (int, error) {
 			return err
 		}
 		for i := range due {
-			n, err := e.fireSchedule(ctx, tx, &due[i], now)
-			if err != nil {
+			// One schedule that cannot start must not undo the others in this batch.
+			s, n := &due[i], 0
+			err := tx.Savepoint(ctx, func() (err error) {
+				n, err = e.fireSchedule(ctx, tx, s, now)
 				return err
+			})
+			if err != nil {
+				if store.IsTransient(err) {
+					return err
+				}
+				e.Log.Warn("schedule cannot start its workflow; pausing it", "ns", s.NS, "id", s.ID, "error", err)
+				if err := tx.SetSchedulePaused(ctx, s.NS, s.ID, true, "paused by Sutra: "+startProblem(err), nil, nil); err != nil {
+					return err
+				}
+				continue
 			}
 			fired += n
 		}
@@ -324,6 +343,16 @@ func (e *Engine) FireDueSchedules(ctx context.Context, limit int) (int, error) {
 		metrics.ScheduleFires.Add(float64(fired))
 	}
 	return fired, err
+}
+
+// startProblem is the reason shown on a schedule or backfill that cannot start its workflow.
+// Database errors stay in the server log.
+func startProblem(err error) string {
+	var ee *Error
+	if errors.As(err, &ee) {
+		return ee.Msg
+	}
+	return "the workflow could not be started; check the action's settings (the server log has the error)"
 }
 
 func (e *Engine) fireSchedule(ctx context.Context, tx *store.Tx, s *store.ScheduleRow, now time.Time) (int, error) {

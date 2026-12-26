@@ -241,9 +241,27 @@ func (e *Engine) ProcessBackfills(ctx context.Context, limit int) (int, error) {
 			return err
 		}
 		for i := range active {
-			n, err := e.advanceBackfill(ctx, tx, &active[i])
-			if err != nil {
+			// One backfill that cannot start its runs must not undo the others.
+			b, n := active[i], 0
+			err := tx.Savepoint(ctx, func() (err error) {
+				n, err = e.advanceBackfill(ctx, tx, &b)
 				return err
+			})
+			if err != nil {
+				if store.IsTransient(err) {
+					return err
+				}
+				b = active[i] // as it was before this pass
+				e.Log.Warn("backfill cannot start its runs; canceling it", "ns", b.NS, "schedule", b.ScheduleID, "id", b.ID, "error", err)
+				now, nerr := tx.Now(ctx)
+				if nerr != nil {
+					return nerr
+				}
+				b.Status, b.FinishedAt, b.Note = api.BackfillCanceled, &now, startProblem(err)
+				if err := tx.SaveBackfill(ctx, &b); err != nil {
+					return err
+				}
+				continue
 			}
 			started += n
 		}

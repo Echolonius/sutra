@@ -32,7 +32,7 @@ import (
 func main() {
 	var (
 		url       = flag.String("url", envOr("SUTRA_URL", "http://localhost:7233"), "Sutra server URL")
-		key       = flag.String("key", os.Getenv("SUTRA_API_KEY"), "API key (default $SUTRA_API_KEY)")
+		key       = flag.String("key", "", "API key (default $SUTRA_API_KEY)")
 		ns        = flag.String("ns", envOr("SUTRA_NAMESPACE", "default"), "namespace")
 		out       = flag.String("out", "testdata/histories", "output folder")
 		perType   = flag.Int("per-type", 20, "newest runs to keep per workflow type")
@@ -49,6 +49,9 @@ func main() {
 		ignoreIn  = flag.Bool("ignore-inputs", false, "with -diff: compare only step kinds and names")
 	)
 	flag.Parse()
+	if *key == "" {
+		*key = os.Getenv("SUTRA_API_KEY") // not the flag's default: -h would print it
+	}
 	if *diff {
 		os.Exit(diffFiles(flag.Args(), *ignoreIn))
 	}

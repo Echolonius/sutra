@@ -150,9 +150,9 @@ The default window is 1 hour. Set it when you create the schedule.
 
 ### Bad settings
 
-Sutra checks the spec when you create or change a schedule. Bad input gets `400 BAD_REQUEST`: a bad cron, an unknown timezone, both `cron` and `interval`, neither, an unknown overlap, or an `action.input` bigger than 64 KB.
+Sutra checks the spec when you create or change a schedule. Bad input gets `400 BAD_REQUEST`: a bad cron, an unknown timezone, both `cron` and `interval`, neither, an unknown overlap, a negative `execution_timeout` or `run_timeout`, a `priority` outside the 32-bit range, or an `action.input` bigger than 64 KB.
 
-If a spec is still bad when a fire is due (for example after a version change), Sutra pauses the schedule. The note says `paused by Sutra: ...`. Fix the spec, then resume it.
+If a spec is still bad when a fire is due (for example after a version change), Sutra pauses the schedule. The note says `paused by Sutra: ...`. Fix the spec, then resume it. The same happens if the workflow cannot be started because of the action's settings. Other schedules keep firing.
 
 ## Which time is this run for? (ScheduledFor)
 
@@ -250,6 +250,7 @@ The backfill is `COMPLETED` when every fire time is handled and its runs have cl
 | `max_concurrent` outside 1 to 100 | `400 BAD_REQUEST` |
 | `expected_count` differs from the preview | `409 CONFLICT`. Nothing is created. |
 | A `RUNNING` backfill of the same schedule overlaps the range | `409 CONFLICT`. Nothing is created. The preview shows `overlapping_backfill`. |
+| The workflow cannot be started because of the action's settings | The backfill is `CANCELED`, with the reason in its note. Other backfills keep going. |
 | The schedule was deleted while the backfill runs | The backfill is `CANCELED`, with the note "schedule was deleted". Runs already started keep going. |
 | Servers restart in the middle | The backfill continues from where it stopped |
 

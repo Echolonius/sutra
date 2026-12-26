@@ -4,6 +4,8 @@
 
 - `sutra help`, `-h` and `--help` now list commands without database settings. Unknown commands show an error and the same help.
 - Fixed heavy database reads on large databases. The [storage measurement](concepts/usage.md#storage) now reads each finished run once instead of all history every time, and all servers share one schedule. Before this, three servers measured about three times per interval.
+- **Security:** one schedule that could not start its workflow stopped due schedules and backfills in every namespace. Any client key could create one, for example with a negative timeout. Each schedule now fails on its own and is paused with a reason in its note. A backfill is canceled the same way. New schedules with a negative timeout, or a priority outside the 32-bit range, get `400`.
+- **Security:** `sutra-history -h` and its flag errors no longer print the value of `SUTRA_API_KEY`. If that output went to a shared log, rotate the key.
 - A server that shuts down during a usage flush no longer writes the same counts twice. A lost connection at that moment [can still do so](concepts/usage.md#limits).
 - Storage over time now counts the full gap when `SUTRA_STORAGE_INTERVAL` is longer than 2 hours.
 

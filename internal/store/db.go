@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sync/atomic"
 	"time"
 
@@ -127,6 +128,41 @@ func (db *DB) inTxOnce(ctx context.Context, source txBeginner, fn func(*Tx) erro
 	db.Usage.merge(t.usage)
 	db.publishWakeups(t.wakeups)
 	return nil
+}
+
+// Savepoint runs fn so that its failure undoes only fn's own work, including the events,
+// usage counts and wakeups it queued. The transaction can go on afterwards.
+func (t *Tx) Savepoint(ctx context.Context, fn func() error) error {
+	outer := t.tx
+	sp, err := outer.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	wakeups, events, usage := len(t.wakeups), len(t.events), maps.Clone(t.usage)
+	t.tx = sp
+	err = fn()
+	t.tx = outer
+	if err == nil {
+		return sp.Commit(ctx)
+	}
+	t.wakeups, t.events, t.usage = t.wakeups[:wakeups], t.events[:events], usage
+	return errors.Join(err, sp.Rollback(context.WithoutCancel(ctx)))
+}
+
+// IsTransient reports whether err says something about the database or the connection
+// right now (deadlock, timeout, shutdown, full disk) and not about the data being written.
+func IsTransient(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && len(pgErr.Code) == 5 {
+		switch pgErr.Code[:2] {
+		case "08", "25", "40", "53", "55", "57", "58", "XX":
+			return true
+		}
+	}
+	return false
 }
 
 func isRetryable(err error) bool {
