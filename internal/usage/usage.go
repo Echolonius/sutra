@@ -15,6 +15,9 @@ import (
 
 // RunFlusher writes collected usage counts every interval. The server does one
 // last flush after shutdown, once all requests have finished.
+//
+// A flush that has started is not cancelled when ctx ends. Postgres could commit it while
+// we see an error and keep the counts, and the last flush would then add them again.
 func RunFlusher(ctx context.Context, db *store.DB, interval time.Duration, log *slog.Logger) {
 	if interval <= 0 {
 		interval = 10 * time.Second
@@ -28,10 +31,10 @@ func RunFlusher(ctx context.Context, db *store.DB, interval time.Duration, log *
 			return
 		case <-t.C:
 		}
-		fctx, cancel := context.WithTimeout(ctx, time.Minute) // a hung call becomes an error, not a stall
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute) // a hung call becomes an error, not a stall
 		_, err := db.FlushUsage(fctx)
 		cancel()
-		if err != nil && ctx.Err() == nil {
+		if err != nil {
 			metrics.UsageFlushErrors.Inc()
 			log.Warn("usage flush failed; will retry", "error", err)
 		}
