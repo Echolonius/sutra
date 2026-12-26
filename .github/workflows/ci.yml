@@ -35,7 +35,7 @@ jobs:
           helm lint deploy/helm/sutra
           helm template beta deploy/helm/sutra > /dev/null
           docker compose --profile demo build
-          docker run --rm sutra:0.1.0-beta.5 version | grep -Fx 0.1.0-beta.5
+          docker run --rm sutra:0.1.0-beta.6 version | grep -Fx 0.1.0-beta.6
           docker compose up -d --wait
           docker compose run --rm hello | tee hello.txt
           grep 'shipped TRK-' hello.txt
@@ -68,13 +68,13 @@ jobs:
           SUTRA_TEST_DB: host=localhost port=5433 user=sutra password=sutra dbname=sutra sslmode=disable
         run: go test -race -count=1 ./internal/usage -run '^TestShutdownDuringFlushCountsOnceDB$' -v
       - run: go run ./test/load -scenario L1 -n 500
-      - name: Upgrade from beta.4, batched wakeups, recovery and restore
+      - name: Upgrade from beta.5, batched wakeups, recovery and restore
         env:
-          PREVIOUS_SERVER: ghcr.io/debrajrout/sutra@sha256:f614ebe3cda28b801a405a88466def3ed7fae48e3c988aad16a340c03b81a0f8
+          PREVIOUS_SERVER: ghcr.io/debrajrout/sutra@sha256:e666df15d6872d09c84c2507e1cdb9cf93bf01c4dbddeae2919e524b3d077432
         run: |
           docker pull "$PREVIOUS_SERVER"
-          docker run --rm "$PREVIOUS_SERVER" version | grep -Fx 0.1.0-beta.4
-          python3 test/replayperf/stack.py --image sutra:0.1.0-beta.5 --upgrade-from "$PREVIOUS_SERVER" --batch-notify --load-only --workflows 500 --validate --outages
+          docker run --rm "$PREVIOUS_SERVER" version | grep -Fx 0.1.0-beta.5
+          python3 test/replayperf/stack.py --image sutra:0.1.0-beta.6 --upgrade-from "$PREVIOUS_SERVER" --batch-notify --load-only --workflows 500 --validate --outages
         shell: bash
       - uses: actions/upload-artifact@v4
         if: always()
@@ -92,6 +92,6 @@ jobs:
       - run: |
           docker compose --profile demo build
           for image in sutra sutra-hello sutra-postgres; do
-            docker save "$image:0.1.0-beta.5" -o /tmp/server.tar
+            docker save "$image:0.1.0-beta.6" -o /tmp/server.tar
             docker run --rm -v /tmp/server.tar:/server.tar:ro aquasec/trivy:0.65.0 image --input /server.tar --severity HIGH,CRITICAL --exit-code 1
           done
