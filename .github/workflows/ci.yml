@@ -59,6 +59,10 @@ jobs:
         env:
           SUTRA_TEST_DB: host=localhost port=5433 user=sutra password=sutra dbname=sutra sslmode=disable
         run: go test -race -count=1 ./internal/store -run '^Test(AccessPolicyUpgrade|DeletionWindow)DB$' -v
+      - name: Verify a shutdown during a usage flush counts once
+        env:
+          SUTRA_TEST_DB: host=localhost port=5433 user=sutra password=sutra dbname=sutra sslmode=disable
+        run: go test -race -count=1 ./internal/usage -run '^TestShutdownDuringFlushCountsOnceDB$' -v
       - run: go run ./test/load -scenario L1 -n 500
       - name: Upgrade from beta.4, batched wakeups, recovery and restore
         env:

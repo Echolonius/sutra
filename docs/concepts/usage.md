@@ -145,6 +145,7 @@ When a namespace is deleted, its usage and storage rows are deleted too. Counts 
 
 - Counts are per UTC day. A busy hour near midnight UTC is split across two days.
 - The newest counts can be up to one flush interval (default 10 seconds) behind.
+- If the connection to Postgres breaks, or a flush times out, after the counts were saved but before the server hears back, that flush is written again and its counts are doubled.
 - Crash loss is at most one flush interval. Usage is not a billing record you can audit to the event.
 - Storage numbers are only as new as the last measurement, which can be an hour old by default.
 - The usage endpoint returns at most 366 days per call.
