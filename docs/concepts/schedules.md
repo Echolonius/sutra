@@ -96,7 +96,7 @@ A cron schedule in a timezone that observes daylight saving time can skip a day 
 
 Each fire gets its own workflow ID (`<schedule id>-<nominal fire time in UTC>`), so Sutra does not remove the second run.
 
-For work that must run exactly once a day (such as billing), use `UTC` or pick a local time outside the changeover hours. Workflows can also read `scheduled_for` (the fire time for that run) to build a business key for deduplication. See [Which time is this run for? (ScheduledFor)](#which-time-is-this-run-for-scheduledfor).
+For work that must run exactly once a day (such as billing), use `UTC` or pick a local time outside the changeover hours. Workflows can also read `scheduled_for` to build a business key for deduplication — because the two 1 November fires have different `scheduled_for` timestamps (05:30 and 06:30 UTC), key off the local date (for example `2026-11-01` in `America/New_York`) rather than the raw timestamp so both fires map to the same key. See [Which time is this run for? (ScheduledFor)](#which-time-is-this-run-for-scheduledfor).
 
 ### Overlap: what happens when a fire comes and the last run is still open
 
